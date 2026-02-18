@@ -29,7 +29,7 @@
 
 local re = re
 local sdk = sdk
-local d2d = d2d
+--local d2d = d2d
 local imgui = imgui
 local log = log
 local json = json
@@ -300,6 +300,9 @@ if Config.CheatConfig.DisableEnemyAttackCheck == nil then
 end
 if Config.CheatConfig.PredictCharm == nil then
     Config.CheatConfig.PredictCharm = false
+end
+if Config.CheatConfig.AlsoForTeammate == nil then
+    Config.CheatConfig.AlsoForTeammate = true
 end
 
 if Config.DebugMode == nil then
@@ -875,7 +878,7 @@ end)
 -- ==== UI ====
 
 local UI = {
-    Font = nil,
+    --Font = nil,
     Row = 0,
     RowHeight = 25,
     PosX = 1400,
@@ -883,12 +886,13 @@ local UI = {
     Width = 400,
 }
 
-function UI:new(o, posX, posY, rowHeight, width, font)
+--function UI:new(o, posX, posY, rowHeight, width, font)
+function UI:new(o, posX, posY, rowHeight, width)
     o = o or {}
     setmetatable(o, self)
     self.__index = self
 
-    self.Font = font
+    --self.Font = font
     self.Row = 0
     self.RowHeight = rowHeight
     self.PosX = posX
@@ -912,12 +916,14 @@ function UI:NewRow(str, id)
         end
     end
 
-    d2d.text(self.Font, str, self.PosX + 10, self:GetCurrentRowPosY(), 0xFFFFFFFF)
+    draw.text(str, self.PosX + 10, self:GetCurrentRowPosY(), 0xFFFFFFFF)
+    --d2d.text(self.Font, str, self.PosX + 10, self:GetCurrentRowPosY(), 0xFFFFFFFF)
     self.Row = self.Row + 1
 end
 
 function UI:DrawBackground(rows)
-    d2d.fill_rect(self.PosX, self.PosY, self.Width, rows * self.RowHeight, 0x69000000)
+    draw.filled_rect(self.PosX, self.PosY, self.Width, rows * self.RowHeight, 0x69000000)
+    --d2d.fill_rect(self.PosX, self.PosY, self.Width, rows * self.RowHeight, 0x69000000)
 end
 
 local function FloatColumn(val)
@@ -933,25 +939,29 @@ end
 local function DrawHP(ui, name, hp, drawHPBar, width, leftOffset, id)
     local current = hp:call("get_CurrentHitPoint")
     local max = hp:call("get_DefaultHitPoint")
+    if current == nil or current == 0 then return end
+    if max == nil or max == 0 then return end
+
     ui:NewRow(name .. tostring(current) .. "/" .. tostring(max), id)
 
     if drawHPBar then
         if leftOffset == nil then leftOffset = 0 end
-
-        d2d.fill_rect(ui.PosX + 10 + leftOffset, ui:GetCurrentRowPosY() + 4, width - 20 - leftOffset, ui.RowHeight - 8, 0xFFCCCCCC)
-        d2d.fill_rect(ui.PosX + 10 + leftOffset, ui:GetCurrentRowPosY() + 4, current/max*(width-20-leftOffset), ui.RowHeight - 8, 0xFF5c9e76)
+        draw.filled_rect(ui.PosX + 10 + leftOffset, ui:GetCurrentRowPosY() + 4, width - 20 - leftOffset, ui.RowHeight - 8, 0xFFCCCCCC)
+        --d2d.fill_rect(ui.PosX + 10 + leftOffset, ui:GetCurrentRowPosY() + 4, width - 20 - leftOffset, ui.RowHeight - 8, 0xFFCCCCCC)
+        draw.filled_rect(ui.PosX + 10 + leftOffset, ui:GetCurrentRowPosY() + 4, current/max*(width-20-leftOffset), ui.RowHeight - 8, 0xFF5c9e76)
+        --d2d.fill_rect(ui.PosX + 10 + leftOffset, ui:GetCurrentRowPosY() + 4, current/max*(width-20-leftOffset), ui.RowHeight - 8, 0xFF5c9e76)
         ui:NewRow("")
     end
 end
 
 local fontTable = {}
-local function initFont(size)
-    if size == nil then size = Config.FontSize end
-    if fontTable[size] == nil then
-        fontTable[size] = d2d.Font.new("Tahoma", size, true)
-    end
-    return fontTable[size]
-end
+--local function initFont(size)
+--    if size == nil then size = Config.FontSize end
+--    if fontTable[size] == nil then
+--        fontTable[size] = d2d.Font.new("Tahoma", size, true)
+--    end
+--    return fontTable[size]
+--end
 
 local TypeDefSceneManager = sdk.find_type_definition("via.SceneManager")
 
@@ -966,8 +976,6 @@ local function DisplayEnemyContext(EnemyUI, enemyName, enemyCtx, masterPlayer)
         return
     end
 
-    local allow = true
-
     local kindID = enemyCtx:call("get_KindID")
     local kind = KindMap[kindID]
     local lively = enemyCtx:call("get_IsLively")
@@ -977,16 +985,6 @@ local function DisplayEnemyContext(EnemyUI, enemyName, enemyCtx, masterPlayer)
         EnemyUI:NewRow(" KindID: ".. tostring(kindID) .. "/" .. tostring(kind))
         EnemyUI:NewRow(" Lively: ".. tostring(lively))
         EnemyUI:NewRow(" IsCombatReady: ".. tostring(combatReady))
-    end
-
-    allow = allow and (lively and combatReady)
-    if kind == "ch1_f1z0" then
-        -- Del Lago has special value
-        allow = true
-    end
-
-    if not allow then
-        return
     end
 
     local hp = enemyCtx:call("get_HitPoint")
@@ -999,6 +997,17 @@ local function DisplayEnemyContext(EnemyUI, enemyName, enemyCtx, masterPlayer)
 
     local currentHP = hp:call("get_CurrentHitPoint")
     local maxHP = hp:call("get_DefaultHitPoint")
+    if currentHP == nil or maxHP == nil then
+        if Config.DebugMode then
+            EnemyUI:NewRow(" HP is nil")
+        end
+        return
+    end
+
+    local allowEnemy = currentHP > 0
+    if not allowEnemy then
+        return
+    end
 
     -- Floating UI
     if Config.FloatingUI.Enabled and masterPlayer ~= nil then
@@ -1065,11 +1074,15 @@ local function DisplayEnemyContext(EnemyUI, enemyName, enemyCtx, masterPlayer)
                         if Config.TesterMode then
                             hpMsg = hpMsg .. " / " .. tostring(enemyCtx:call("get_ItemDropCount"))
                         end
-                        d2d.text(initFont(Config.FloatingUI.FontSize), hpMsg, floatingX, floatingY - 24, 0xFFFFFFFF)
+                        draw.text(hpMsg, floatingX, floatingY - 24, 0xFFFFFFFF)
+                        --d2d.text(initFont(Config.FloatingUI.FontSize), hpMsg, floatingX, floatingY - 24, 0xFFFFFFFF)
                     end
-                    d2d.fill_rect(floatingX - 1, floatingY - 1, width + 2, height + 2, 0xFF000000)
-                    d2d.fill_rect(floatingX, floatingY, width, height, 0xFFCCCCCC)
-                    d2d.fill_rect(floatingX, floatingY, currentHP / maxHP * width, height, 0xFF5c9e76)
+                    draw.filled_rect(floatingX - 1, floatingY - 1, width + 2, height + 2, 0xFF000000)
+                    --d2d.fill_rect(floatingX - 1, floatingY - 1, width + 2, height + 2, 0xFF000000)
+                    draw.filled_rect(floatingX, floatingY, width, height, 0xFFCCCCCC)
+                    --d2d.fill_rect(floatingX, floatingY, width, height, 0xFFCCCCCC)
+                    draw.filled_rect(floatingX, floatingY, currentHP / maxHP * width, height, 0xFF5c9e76)
+                    --d2d.fill_rect(floatingX, floatingY, currentHP / maxHP * width, height, 0xFF5c9e76)
                 end
             end
 
@@ -1077,7 +1090,6 @@ local function DisplayEnemyContext(EnemyUI, enemyName, enemyCtx, masterPlayer)
     end
 
     -- Enemy UI Panel
-    local allowEnemy = currentHP > 0
     if Config.EnemyUI.FilterMaxHPEnemy then
         allowEnemy = allowEnemy and currentHP < maxHP
     end
@@ -1103,27 +1115,35 @@ local function DisplayEnemyContext(EnemyUI, enemyName, enemyCtx, masterPlayer)
             local parts = partsDict:get_field('_entries')
 
             if parts ~= nil then
+                -- local array = {}
+                -- for i=0, parts:call('get_Count')-1 do
+                --     table.insert(array, parts:call('get_Item',i))
+                -- end
+                local array = parts
                 local j = 0
-                for _, k in pairs(parts) do
-                    local key = k:get_field('key')
-                    if key ~= nil then
-                        local bodyParts = key:get_field("Item1")
-                        local bodyPartsSide = key:get_field("Item2")
-                        local partHP = k:get_field('value')
-                        if bodyParts ~= nil and bodyPartsSide ~= nil and partHP ~= nil then
-                            local partCurrentHP = partHP:call("get_CurrentHitPoint")
-                            local partMaxHP = partHP:call("get_DefaultHitPoint")
-
-                            local allow = true
-                            if Config.EnemyUI.FilterMaxHPPart then
-                                allow = allow and partCurrentHP < partMaxHP
-                            end
-                            if Config.EnemyUI.FilterUnbreakablePart then
-                                allow = allow and partMaxHP < maxHP
-                            end
-                            if allow then
-                                if Config.EnemyUI.DisplayPartHP then
-                                    DrawHP(EnemyUI, "  " .. tostring(BodyPartsMap[bodyParts]) .. "("  .. tostring(BodyPartsSideMap[bodyPartsSide]) .. "): ", partHP, Config.EnemyUI.DrawPartHPBar, Config.EnemyUI.Width, 20, "Enemy Part HP Value")
+                for _, k in pairs(array) do
+                    if k ~= nil then
+                        local key = k:get_field('key')
+                        if key ~= nil then
+                            local bodyParts = key:get_field("Item1")
+                            local bodyPartsSide = key:get_field("Item2")
+                            local partHP = k:get_field('value')
+                            if bodyParts ~= nil and bodyPartsSide ~= nil and partHP ~= nil then
+                                local partCurrentHP = partHP:call("get_CurrentHitPoint")
+                                local partMaxHP = partHP:call("get_DefaultHitPoint")
+                                if partCurrentHP ~= nil and partMaxHP ~= nil then
+                                    local allow = true
+                                    if Config.EnemyUI.FilterMaxHPPart then
+                                        allow = allow and partCurrentHP < partMaxHP
+                                    end
+                                    if Config.EnemyUI.FilterUnbreakablePart then
+                                        allow = allow and partMaxHP < maxHP
+                                    end
+                                    if allow then
+                                        if Config.EnemyUI.DisplayPartHP then
+                                            DrawHP(EnemyUI, "  " .. tostring(BodyPartsMap[bodyParts]) .. "("  .. tostring(BodyPartsSideMap[bodyPartsSide]) .. "): ", partHP, Config.EnemyUI.DrawPartHPBar, Config.EnemyUI.Width, 20, "Enemy Part HP Value")
+                                        end
+                                    end
                                 end
                             end
                         end
@@ -1280,192 +1300,195 @@ end
 
 local lastAddItem
 local lastNewGameTime = 0
-d2d.register(function()
-	initFont()
-end,
-	function()
-        if not Config.Enabled then return end
+--d2d.register(function()
+	--initFont()
+--end,
+local function renderer()
+    if not Config.Enabled then return end
 
-        local StatsUI = UI:new(nil, Config.StatsUI.PosX, Config.StatsUI.PosY, Config.StatsUI.RowHeight, Config.StatsUI.Width, initFont())
-        if Config.StatsUI.Enabled then
-            StatsUI:DrawBackground(Config.StatsUI.RowsCount or 25)
+    local StatsUI = UI:new(nil, Config.StatsUI.PosX, Config.StatsUI.PosY, Config.StatsUI.RowHeight, Config.StatsUI.Width)
+    --local StatsUI = UI:new(nil, Config.StatsUI.PosX, Config.StatsUI.PosY, Config.StatsUI.RowHeight, Config.StatsUI.Width, initFont())
+    if Config.StatsUI.Enabled then
+        StatsUI:DrawBackground(Config.StatsUI.RowsCount or 25)
+    end
+
+    if Config.TesterMode then
+        for i = 1, #countTable, 1 do
+            StatsUI:NewRow("Count: " .. tostring(countTable[i]))
         end
+    end
 
-        if Config.TesterMode then
-            for i = 1, #countTable, 1 do
-                StatsUI:NewRow("Count: " .. tostring(countTable[i]))
-            end
-        end
+    if Config.TesterMode and lastSaveArg ~= nil then
+        StatsUI:NewRow("lastSaveArg" .. tostring(lastSaveArg))
+    end
 
-        if Config.TesterMode and lastSaveArg ~= nil then
-            StatsUI:NewRow("lastSaveArg" .. tostring(lastSaveArg))
-        end
+    if Config.CheatConfig.PredictCharm then
+        local charm = GetCharmManager()
+        if charm ~= nil then
+            local lotteryTables = charm:get_field("_LotteryTable")
+            if lotteryTables ~= nil then
+                StatsUI:NewRow("--- Charm Manager ---", "Charm Manager Title")
 
-        if Config.CheatConfig.PredictCharm then
-            local charm = GetCharmManager()
-            if charm ~= nil then
-                local lotteryTables = charm:get_field("_LotteryTable")
-                if lotteryTables ~= nil then
-                    StatsUI:NewRow("--- Charm Manager ---", "Charm Manager Title")
+                local len = lotteryTables:call("get_Count")
+                for i = 0, len - 1, 1 do
+                    local table = lotteryTables:call("get_Item", i)
+                    StatsUI:NewRow("Gold Token " .. tostring(i) .. " : ")
+                    StatsUI:NewRow(" Seed: " .. tostring(table:get_field("_Seed")), "Charm Manager Random Table Seed")
+                    StatsUI:NewRow(" CurrentCount: " .. tostring(table:get_field("_CurrnetCount")), "Charm Manager Random Table Counter")
 
-                    local len = lotteryTables:call("get_Count")
-                    for i = 0, len - 1, 1 do
-                        local table = lotteryTables:call("get_Item", i)
-                        StatsUI:NewRow("Gold Token " .. tostring(i) .. " : ")
-                        StatsUI:NewRow(" Seed: " .. tostring(table:get_field("_Seed")), "Charm Manager Random Table Seed")
-                        StatsUI:NewRow(" CurrentCount: " .. tostring(table:get_field("_CurrnetCount")), "Charm Manager Random Table Counter")
-
-                        local lastCount = charm:get_field("_LotteryTable"):call("get_Item", i):get_field("_CurrnetCount")
-                        local gacha = charm:call("drawingCharmGacha", i)
-                        charm:get_field("_LotteryTable"):call("get_Item", i):set_field("_CurrnetCount", lastCount)
-                        StatsUI:NewRow("Next Gacha: " .. tostring(gacha) .. ": " .. tostring(GetItemName(gacha)))
-                        if i ~= len - 1 then
-                            StatsUI:NewRow("")
-                        end
+                    local lastCount = charm:get_field("_LotteryTable"):call("get_Item", i):get_field("_CurrnetCount")
+                    local gacha = charm:call("drawingCharmGacha", i)
+                    charm:get_field("_LotteryTable"):call("get_Item", i):set_field("_CurrnetCount", lastCount)
+                    StatsUI:NewRow("Next Gacha: " .. tostring(gacha) .. ": " .. tostring(GetItemName(gacha)))
+                    if i ~= len - 1 then
+                        StatsUI:NewRow("")
                     end
-                    StatsUI:NewRow("------------------", "Charm Manager Title")
-                    StatsUI:NewRow("")
-                else
-                    StatsUI:NewRow("CharmManager: LotteryTable is nil")
                 end
+                StatsUI:NewRow("------------------", "Charm Manager Title")
+                StatsUI:NewRow("")
             else
-                StatsUI:NewRow("CharmManager is nil")
+                StatsUI:NewRow("CharmManager: LotteryTable is nil")
             end
+        else
+            StatsUI:NewRow("CharmManager is nil")
         end
+    end
 
+    if Config.TesterMode then
+        StatsUI:NewRow("lastTableNo: " .. tostring(lastTableNo))
+        StatsUI:NewRow("LotterySeed: " .. tostring(lastLotterySeed))
+        StatsUI:NewRow("LotteryCount: " .. tostring(lastLotteryCount))
+
+        -- if lastCharmItemIDs ~= nil then
+        -- -- FIXME: This is unstable, why?
+        --     StatsUI:NewRow("Lottery Item IDs: ")
+        --     local len = lastCharmItemIDs:call("get_Count")
+        --     for i = 0, len - 1, 1 do
+        --         local itemID = lastCharmItemIDs:call("get_Item", i)
+        --         StatsUI:NewRow(tostring(itemID) .. ": " .. tostring(ItemIDMap[itemID]))
+        --     end
+        -- end
+        StatsUI:NewRow("Last Gacha Item ID: " .. tostring(lastGotChartmID) .. ": " .. tostring(GetItemName(lastGotChartmID)))
+
+        StatsUI:NewRow("radioMsgEvent: " .. tostring(radioMsgEvent))
+        StatsUI:NewRow("currentMovieID: " .. tostring(currentMovieID))
+        StatsUI:NewRow("currentMovieCallback: " .. tostring(currentMovieCallback))
+    end
+
+    local clock = GetGameClock()
+    if clock ~= nil then
         if Config.TesterMode then
-            StatsUI:NewRow("lastTableNo: " .. tostring(lastTableNo))
-            StatsUI:NewRow("LotterySeed: " .. tostring(lastLotterySeed))
-            StatsUI:NewRow("LotteryCount: " .. tostring(lastLotteryCount))
-
-            -- if lastCharmItemIDs ~= nil then
-            -- -- FIXME: This is unstable, why?
-            --     StatsUI:NewRow("Lottery Item IDs: ")
-            --     local len = lastCharmItemIDs:call("get_Count")
-            --     for i = 0, len - 1, 1 do
-            --         local itemID = lastCharmItemIDs:call("get_Item", i)
-            --         StatsUI:NewRow(tostring(itemID) .. ": " .. tostring(ItemIDMap[itemID]))
-            --     end
-            -- end
-            StatsUI:NewRow("Last Gacha Item ID: " .. tostring(lastGotChartmID) .. ": " .. tostring(GetItemName(lastGotChartmID)))
-
-            StatsUI:NewRow("radioMsgEvent: " .. tostring(radioMsgEvent))
-            StatsUI:NewRow("currentMovieID: " .. tostring(currentMovieID))
-            StatsUI:NewRow("currentMovieCallback: " .. tostring(currentMovieCallback))
+            StatsUI:NewRow("get_SystemElapsedTime: " .. convertTime(clock:call("get_SystemElapsedTime()")))
+            StatsUI:NewRow("get_GameElapsedTime: " .. convertTime(clock:call("get_GameElapsedTime()")))
+            StatsUI:NewRow("get_DemoSpendingTime: " .. convertTime(clock:call("get_DemoSpendingTime()")))
+            StatsUI:NewRow("get_InventorySpendingTime: " .. convertTime(clock:call("get_InventorySpendingTime()")))
+            StatsUI:NewRow("get_PauseSpendingTime: " .. convertTime(clock:call("get_PauseSpendingTime()")))
+            StatsUI:NewRow("get_ActualRecordTime: " .. convertTime(clock:call("get_ActualRecordTime()")))
+            StatsUI:NewRow("get_ActualPlayingTime: " .. convertTime(clock:call("get_ActualPlayingTime()")))
+            StatsUI:NewRow("get_InSceneTime: " .. convertTime(clock:call("get_InSceneTime()")))
+            StatsUI:NewRow("IGT?: " .. convertTime(clock:call("get_GameElapsedTime()") - clock:call("get_PauseSpendingTime")- clock:call("get_DemoSpendingTime")))
+            -- StatsUI:NewRow("get_IsNotClearGameElapsedTime: " .. convertTime(clock:call("get_IsNotClearGameElapsedTime()")))
         end
 
-        local clock = GetGameClock()
-        if clock ~= nil then
+        local mapMgr = GetMapManager()
+        if mapMgr ~= nil then
+            local sceneID = tostring(mapMgr:call("get_CurrMapSceneID()"))
+            if currentEventIDNum == 10157 then -- New Game intro
+                lastNewGameTime = clock:call("get_ActualRecordTime()")
+            -- else
+            --     lastMainMenuTime = 0
+            end
             if Config.TesterMode then
-                StatsUI:NewRow("get_SystemElapsedTime: " .. convertTime(clock:call("get_SystemElapsedTime()")))
-                StatsUI:NewRow("get_GameElapsedTime: " .. convertTime(clock:call("get_GameElapsedTime()")))
-                StatsUI:NewRow("get_DemoSpendingTime: " .. convertTime(clock:call("get_DemoSpendingTime()")))
-                StatsUI:NewRow("get_InventorySpendingTime: " .. convertTime(clock:call("get_InventorySpendingTime()")))
-                StatsUI:NewRow("get_PauseSpendingTime: " .. convertTime(clock:call("get_PauseSpendingTime()")))
-                StatsUI:NewRow("get_ActualRecordTime: " .. convertTime(clock:call("get_ActualRecordTime()")))
-                StatsUI:NewRow("get_ActualPlayingTime: " .. convertTime(clock:call("get_ActualPlayingTime()")))
-                StatsUI:NewRow("get_InSceneTime: " .. convertTime(clock:call("get_InSceneTime()")))
-                StatsUI:NewRow("IGT?: " .. convertTime(clock:call("get_GameElapsedTime()") - clock:call("get_PauseSpendingTime")- clock:call("get_DemoSpendingTime")))
-                -- StatsUI:NewRow("get_IsNotClearGameElapsedTime: " .. convertTime(clock:call("get_IsNotClearGameElapsedTime()")))
+                StatsUI:NewRow("currentEventIDNum: " .. tostring(currentEventIDNum))
+                StatsUI:NewRow("currentEventID: " .. tostring(currentEventID))
+                StatsUI:NewRow("SceneID: " .. sceneID)
+                -- StatsUI:NewRow("FloorID: " .. mapMgr:call("get_CurrMapFloorID()"))
+                -- StatsUI:NewRow("PlayerFloorID: " .. mapMgr:call("get_CurrMapPlayerFloorID()"))
+                -- StatsUI:NewRow("PartnerFloorID: " .. mapMgr:call("get_CurrMapPartnerFloorID"))
+                StatsUI:NewRow("lastNewGameTime: " .. convertTime(lastNewGameTime))
             end
-
-            local mapMgr = GetMapManager()
-            if mapMgr ~= nil then
-                local sceneID = tostring(mapMgr:call("get_CurrMapSceneID()"))
-                if currentEventIDNum == 10157 then -- New Game intro
-                    lastNewGameTime = clock:call("get_ActualRecordTime()")
-                -- else
-                --     lastMainMenuTime = 0
-                end
-                if Config.TesterMode then
-                    StatsUI:NewRow("currentEventIDNum: " .. tostring(currentEventIDNum))
-                    StatsUI:NewRow("currentEventID: " .. tostring(currentEventID))
-                    StatsUI:NewRow("SceneID: " .. sceneID)
-                    -- StatsUI:NewRow("FloorID: " .. mapMgr:call("get_CurrMapFloorID()"))
-                    -- StatsUI:NewRow("PlayerFloorID: " .. mapMgr:call("get_CurrMapPlayerFloorID()"))
-                    -- StatsUI:NewRow("PartnerFloorID: " .. mapMgr:call("get_CurrMapPartnerFloorID"))
-                    StatsUI:NewRow("lastNewGameTime: " .. convertTime(lastNewGameTime))
-                end
-                if sceneID == "0" then
-                    currentEventIDNum = 0
-                    currentEventID = 0
-                    lastNewGameTime = 0
-                end
+            if sceneID == "0" then
+                currentEventIDNum = 0
+                currentEventID = 0
+                lastNewGameTime = 0
             end
+        end
 
+        if Config.StatsUI.Enabled then
             StatsUI:NewRow("IGT: " .. convertTime(clock:call("get_ActualRecordTime()") - lastNewGameTime), "IGT")
         end
+    end
 
-        local stats = GetGameStatsManager()
-        if Config.StatsUI.Enabled and stats ~= nil then
-            if Config.TesterMode then
-                local igtStr = tostring(stats:call("getCalculatingRecordTime()"))
-                local len = #tostring(igtStr)
-                if len <= 1 then
-                    StatsUI:NewRow("IGT: 0", "IGT")
-                else
-                    local ms = tonumber(igtStr:sub(len - 5, len - 3))
-                    local igtSecond = tonumber(igtStr:sub(1, len - 6))
-                    -- StatsUI:NewRow("IGT: " .. tostring(igtStr))
-                    StatsUI:NewRow("IGT: " .. os.date("!%H:%M:%S", igtSecond) .. "." .. tostring(ms), "IGT")
-                end
-                if Config.TesterMode then
-                    local timer = GetTimerManager()
-                    if timer ~= nil then
-                        StatsUI:NewRow("isOpenTimerStopGui: " .. tostring(timer:call("isOpenTimerStopGui()")))
-                        StatsUI:NewRow("_IsTypeWriterPause: " .. tostring(timer:get_field("_IsTypeWriterPause")))
-                        StatsUI:NewRow("CurrentSecond: " .. tostring(timer:call("get_CurrentSecond()")))
-                        StatsUI:NewRow("OldActualPlayingTime: " .. tostring(timer:get_field("_OldActualPlayingTime")))
-                    end
-                end
-                -- StatsUI:NewRow("IGT: " .. tostring(stats:call("get_PlaythroughStatsInfo()"):call("outputUIFormat()")))
-                -- StatsUI:NewRow("IGT: " .. tostring(stats:call("get_CurrentCampaignStats()"))) -- nil??
-                -- StatsUI:NewRow("IGT: " .. tostring(stats:call("get_CurrentCampaignStats()"):call("get_Playthrough()"):call("outputUIFormat()")))
-            end
-        end
-
-        local gameRank = GetGameRankSystem()
-        -- local gameRank
-        if Config.StatsUI.Enabled and gameRank ~= nil then
-            StatsUI:NewRow("GameRank: " .. tostring(gameRank:get_field("_GameRank")), "Game Rank (DA)")
-            StatsUI:NewRow("ActionPoint: " .. FloatColumn(gameRank:get_field("_ActionPoint")), "Action Point")
-            StatsUI:NewRow("ItemPoint: " .. FloatColumn(gameRank:get_field("_ItemPoint")), "Item Point")
-            StatsUI:NewRow("BackupActionPoint: " .. FloatColumn(gameRank:get_field("BackupActionPoint")), "Backup Action Point")
-            StatsUI:NewRow("BackupItemPoint: " .. FloatColumn(gameRank:get_field("BackupItemPoint")), "Backup Item Point")
-            StatsUI:NewRow("FixItemPoint: " .. FloatColumn(gameRank:get_field("FixItemPoint")), "Fix Item Point")
-            StatsUI:NewRow("RetryCount: " .. tostring(gameRank:call("get_RankPointPlRetryCount")), "Retry Count")
-
-            if stats ~= nil then
-                StatsUI:NewRow("KillCount: " .. tostring(stats:call("getKillCount")), "Kill Count")
+    local stats = GetGameStatsManager()
+    if Config.StatsUI.Enabled and stats ~= nil then
+        if Config.TesterMode then
+            local igtStr = tostring(stats:call("getCalculatingRecordTime()"))
+            local len = #tostring(igtStr)
+            if len <= 1 then
+                StatsUI:NewRow("IGT: 0", "IGT")
+            else
+                local ms = tonumber(igtStr:sub(len - 5, len - 3))
+                local igtSecond = tonumber(igtStr:sub(1, len - 6))
+                -- StatsUI:NewRow("IGT: " .. tostring(igtStr))
+                StatsUI:NewRow("IGT: " .. os.date("!%H:%M:%S", igtSecond) .. "." .. tostring(ms), "IGT")
             end
             if Config.TesterMode then
-                StatsUI:NewRow("lastRankPointKillCount: " .. tostring(lastRankPointKillCount))
+                local timer = GetTimerManager()
+                if timer ~= nil then
+                    StatsUI:NewRow("isOpenTimerStopGui: " .. tostring(timer:call("isOpenTimerStopGui()")))
+                    StatsUI:NewRow("_IsTypeWriterPause: " .. tostring(timer:get_field("_IsTypeWriterPause")))
+                    StatsUI:NewRow("CurrentSecond: " .. tostring(timer:call("get_CurrentSecond()")))
+                    StatsUI:NewRow("OldActualPlayingTime: " .. tostring(timer:get_field("_OldActualPlayingTime")))
+                end
             end
+            -- StatsUI:NewRow("IGT: " .. tostring(stats:call("get_PlaythroughStatsInfo()"):call("outputUIFormat()")))
+            -- StatsUI:NewRow("IGT: " .. tostring(stats:call("get_CurrentCampaignStats()"))) -- nil??
+            -- StatsUI:NewRow("IGT: " .. tostring(stats:call("get_CurrentCampaignStats()"):call("get_Playthrough()"):call("outputUIFormat()")))
+        end
+    end
 
-            StatsUI:NewRow("")
-            StatsUI:NewRow("PlayerDamageRate: " .. FloatColumn(gameRank:call("getRankPlayerDamageRate", nil)), "Player Damage Rate")
-            StatsUI:NewRow("-- Enemy --", "Enemy DA Title")
-            StatsUI:NewRow("DamageRate: " .. FloatColumn(gameRank:call("getRankEnemyDamageRate")), "Enemy Damage Rate")
-            StatsUI:NewRow("WinceRate: " .. FloatColumn(gameRank:call("getRankEnemyWinceRate")), "Enemy Wince Rate")
-            StatsUI:NewRow("BreakRate: " .. FloatColumn(gameRank:call("getRankEnemyBreakRate")), "Enemy Break Rate")
-            StatsUI:NewRow("StoppingRate: " .. FloatColumn(gameRank:call("getRankEnemyStoppingRate")), "Enemy Stopping Rate")
+    local gameRank = GetGameRankSystem()
+    -- local gameRank
+    if Config.StatsUI.Enabled and gameRank ~= nil then
+        StatsUI:NewRow("GameRank: " .. tostring(gameRank:get_field("_GameRank")), "Game Rank (DA)")
+        StatsUI:NewRow("ActionPoint: " .. FloatColumn(gameRank:get_field("_ActionPoint")), "Action Point")
+        StatsUI:NewRow("ItemPoint: " .. FloatColumn(gameRank:get_field("_ItemPoint")), "Item Point")
+        StatsUI:NewRow("BackupActionPoint: " .. FloatColumn(gameRank:get_field("BackupActionPoint")), "Backup Action Point")
+        StatsUI:NewRow("BackupItemPoint: " .. FloatColumn(gameRank:get_field("BackupItemPoint")), "Backup Item Point")
+        StatsUI:NewRow("FixItemPoint: " .. FloatColumn(gameRank:get_field("FixItemPoint")), "Fix Item Point")
+        StatsUI:NewRow("RetryCount: " .. tostring(gameRank:call("get_RankPointPlRetryCount")), "Retry Count")
 
-            if Config.DisplayConfig["Knife Reduce Rate"] then
-                StatsUI:NewRow("")
-            end
-            StatsUI:NewRow("KnifeReduceRate: " .. FloatColumn(gameRank:call("getKnifeReduceRate")), "Knife Reduce Rate")
-            StatsUI:NewRow("")
+        if stats ~= nil then
+            StatsUI:NewRow("KillCount: " .. tostring(stats:call("getKillCount")), "Kill Count")
+        end
+        if Config.TesterMode then
+            StatsUI:NewRow("lastRankPointKillCount: " .. tostring(lastRankPointKillCount))
         end
 
-        -- local attackPermit = GetEnemyAttackPermitManager()
-        -- if attackPermit ~= nil then
-        --     StatsUI:NewRow("NowGameRank: " .. tostring(attackPermit:get_field("NowGameRank")))
-        -- end
+        StatsUI:NewRow("")
+        StatsUI:NewRow("PlayerDamageRate: " .. FloatColumn(gameRank:call("getRankPlayerDamageRate", nil)), "Player Damage Rate")
+        StatsUI:NewRow("-- Enemy --", "Enemy DA Title")
+        StatsUI:NewRow("DamageRate: " .. FloatColumn(gameRank:call("getRankEnemyDamageRate")), "Enemy Damage Rate")
+        StatsUI:NewRow("WinceRate: " .. FloatColumn(gameRank:call("getRankEnemyWinceRate")), "Enemy Wince Rate")
+        StatsUI:NewRow("BreakRate: " .. FloatColumn(gameRank:call("getRankEnemyBreakRate")), "Enemy Break Rate")
+        StatsUI:NewRow("StoppingRate: " .. FloatColumn(gameRank:call("getRankEnemyStoppingRate")), "Enemy Stopping Rate")
 
-        local character = GetCharacterManager()
-        if character ~= nil then
-            local players = character:call("get_PlayerAndPartnerContextList") -- List<chainsaw.CharacterContext>
+        if Config.DisplayConfig["Knife Reduce Rate"] then
+            StatsUI:NewRow("")
+        end
+        StatsUI:NewRow("KnifeReduceRate: " .. FloatColumn(gameRank:call("getKnifeReduceRate")), "Knife Reduce Rate")
+        StatsUI:NewRow("")
+    end
 
+    -- local attackPermit = GetEnemyAttackPermitManager()
+    -- if attackPermit ~= nil then
+    --     StatsUI:NewRow("NowGameRank: " .. tostring(attackPermit:get_field("NowGameRank")))
+    -- end
+
+    local character = GetCharacterManager()
+    if character ~= nil then
+        local players = character:call("get_PlayerAndPartnerContextList") -- List<chainsaw.CharacterContext>
+        if players ~= nil then
             local playerLen = players:call("get_Count")
             for i = 0, playerLen - 1, 1 do
                 local playerCtx = players:call("get_Item", i)
@@ -1480,255 +1503,260 @@ end,
                         StatsUI:NewRow("    Immortal: " .. tostring(hp:call("get_Immortal")))
                     end
                 end
+
+                if Config.CheatConfig.AlsoForTeammate then
+                    SetInvincible(playerCtx)
+                end
                 -- StatsUI:NewRow("Player " .. tostring(i) .. " HP: " ..
                 --     tostring(hp:call("get_CurrentHitPoint")) .. "/" ..
                 --     tostring(hp:call("get_DefaultHitPoint"))
                 -- )
             end
         end
+    end
 
-        local masterPlayer = getMasterPlayer()
-        if masterPlayer ~= nil then
-            if Config.TesterMode then
-                DrawHP(StatsUI, "MasterPlayer HP: ", masterPlayer:call("get_HitPoint"), Config.StatsUI.DrawPlayerHPBar, Config.StatsUI.Width, 0, "Player HP Value")
+    local masterPlayer = getMasterPlayer()
+    if masterPlayer ~= nil then
+        if Config.TesterMode then
+            DrawHP(StatsUI, "MasterPlayer HP: ", masterPlayer:call("get_HitPoint"), Config.StatsUI.DrawPlayerHPBar, Config.StatsUI.Width, 0, "Player HP Value")
+        end
+        SetInvincible(masterPlayer)
+    end
+    if Config.StatsUI.Enabled and masterPlayer ~= nil then
+        StatsUI:NewRow("HateRate: " .. FloatColumn(masterPlayer:call("get_HateRate")), "Player Hate Rate")
+    end
+
+    local player = GetPlayerManager()
+    if Config.StatsUI.Enabled and player ~= nil then
+        -- StatsUI:NewRow("1P HP: " .. FloatColumn(player:call("get_WwisePlayerHPRatio_1P")))
+        -- StatsUI:NewRow("2P HP: " .. FloatColumn(player:call("get_WwisePlayerHPRatio_2P")))
+        StatsUI:NewRow("Player Distance: " .. FloatColumn(player:call("get_WwisePlayerDistance")), "Player Distance")
+        StatsUI:NewRow("")
+    end
+
+    if Config.TesterMode then
+        -- if lastHoverKeyItemID ~= nil then
+            StatsUI:NewRow("lastHoverKeyItemID: " .. GetItemName(lastHoverKeyItemID) .. "/" .. tostring(lastHoverKeyItemID))
+            StatsUI:NewRow("lastHoverKeyItemGuid: " .. tostring(lastHoverKeyItemGuid))
+            StatsUI:NewRow("lastHoverKeyItem: " .. tostring(lastHoverKeyItem))
+            if lastHoverKeyItem ~= nil then
+                local item = lastHoverKeyItem:get_field("<Item>k__BackingField")
+                DisplayItem(StatsUI, item)
             end
-            SetInvincible(masterPlayer)
-        end
-        if Config.StatsUI.Enabled and masterPlayer ~= nil then
-            StatsUI:NewRow("HateRate: " .. FloatColumn(masterPlayer:call("get_HateRate")), "Player Hate Rate")
-        end
+        -- end
+        -- if lastHoverItemID ~= nil then
+            StatsUI:NewRow("lastHoverItemID: " .. GetItemName(lastHoverItemID) .. "/" .. tostring(lastHoverItemID))
+        -- end
+        -- if lastUseItemID ~= nil then
+            StatsUI:NewRow("LastUseItemID: " .. GetItemName(lastUseItemID) .. "/" .. tostring(lastUseItemID))
+        -- end
+        -- if lastShootAmmoItemID ~= nil then
+            StatsUI:NewRow("LastShootAmmoItemID: " .. GetItemName(lastShootAmmoItemID) .. "/" .. tostring(lastShootAmmoItemID))
+        -- end
 
-        local player = GetPlayerManager()
-        if Config.StatsUI.Enabled and player ~= nil then
-            -- StatsUI:NewRow("1P HP: " .. FloatColumn(player:call("get_WwisePlayerHPRatio_1P")))
-            -- StatsUI:NewRow("2P HP: " .. FloatColumn(player:call("get_WwisePlayerHPRatio_2P")))
-            StatsUI:NewRow("Player Distance: " .. FloatColumn(player:call("get_WwisePlayerDistance")), "Player Distance")
+        local drop = GetDropItemManager()
+        if drop ~= nil then
+            StatsUI:NewRow("-- Drop Manager --")
+            local DistRandomItem = drop:get_field("DistRandomItem") -- float
+            StatsUI:NewRow("DistRandomItem: " .. FloatColumn(DistRandomItem))
+
+            local stacks = drop:get_field("_RandomDropStack") -- List<RandomDropStack>
+            StatsUI:NewRow("== _RandomDropStack (" .. tostring(stacks:call("get_Count")) .. ") ==")
+            local stackLen = stacks:call("get_Count")
+            for i = 0, stackLen - 1, 1 do
+                local stack = stacks:call("get_Item", i)
+                StatsUI:NewRow("DropType: " .. DropTypeMap[stack:get_field("DropType")])
+                -- StatsUI:NewRow(ItemIDMap[stack:get_field("ID")] .. ": " .. tostring(stack:get_field("Rate")))
+            end
+
+            local collectedDropItem = drop:call("collectDropItem()") -- DropItemContext[]
+            StatsUI:NewRow("== collectedDropItem (" .. tostring(collectedDropItem:call("get_Count")) .. ") ==")
+            -- local collectedDropItemLen = collectedDropItem:call("get_Count")
+            -- for i = 0, collectedDropItemLen - 1, 1 do
+            --     local dropItemCtx = collectedDropItem:call("get_Item", i)
+            --     StatsUI:NewRow(ItemIDMap[dropItemCtx:call("getItemID")])
+            -- end
+
+
+            local dropItemDict = drop:get_field("_DropItem") -- Dict<int, DropItem>
+            StatsUI:NewRow("== _DropItem (" .. tostring(dropItemDict:call("get_Count")) .. ") ==")
+            local dropItemEntries = dropItemDict:get_field('_entries')
+            for _, k in pairs(dropItemEntries) do
+                local id = k:get_field('key')
+                local dropItem = k:get_field('value')
+                if dropItem ~= nil then
+                    StatsUI:NewRow( tostring(id) .. ": " .. GetItemName(dropItem:call("getItemID")) .. " / " .. tostring(dropItem:call("getCount")))
+                end
+            end
+
+
+            local LostItem = drop:get_field("_LostItem") -- Dict<int, DropItem>
+            local LostItemCount = drop:get_field("_LostItemCount") -- Dict<int, int>
+
+            local limitCount = drop:get_field("_LimitCount") -- List<List<int>>
+            StatsUI:NewRow("== LimitCount (" .. tostring(limitCount:call("get_Count")) .. ") ==")
+            local limitCountLen = limitCount:call("get_Count")
+            for i = 0, limitCountLen - 1, 1 do
+                local limits = limitCount:call("get_Item", i)
+
+                local limitsStr = ""
+                local limitsLen = limits:call("get_Count")
+                for j = 0, limitsLen - 1, 1 do
+                    local limit = limits:call("get_Item", j)
+                    limitsStr = limitsStr .. tostring(limit) .. ","
+                end
+                StatsUI:NewRow("_LimitCount: " .. (limitsStr))
+            end
+
+
+            local _LoadCount = drop:get_field("_LoadCount") -- int
+            StatsUI:NewRow("_LoadCount: " .. FloatColumn(_LoadCount))
+
             StatsUI:NewRow("")
-        end
+            local randomTable = drop:get_field("_DropTable") -- RandomDrop
+            StatsUI:NewRow("== Drop Table ==")
+            local _PointRate = randomTable:get_field("_PointRate") -- PointRate[]
+            local _CustomTypeData = randomTable:get_field("_CustomTypeData") -- CustomTypeData[]
+            local _HitPointRate = randomTable:get_field("_HitPointRate") -- int
+            local _DroppedCountRange = randomTable:get_field("_DroppedCountRange") -- float
 
-        if Config.TesterMode then
-            -- if lastHoverKeyItemID ~= nil then
-                StatsUI:NewRow("lastHoverKeyItemID: " .. GetItemName(lastHoverKeyItemID) .. "/" .. tostring(lastHoverKeyItemID))
-                StatsUI:NewRow("lastHoverKeyItemGuid: " .. tostring(lastHoverKeyItemGuid))
-                StatsUI:NewRow("lastHoverKeyItem: " .. tostring(lastHoverKeyItem))
-                if lastHoverKeyItem ~= nil then
-                    local item = lastHoverKeyItem:get_field("<Item>k__BackingField")
-                    DisplayItem(StatsUI, item)
-                end
-            -- end
-            -- if lastHoverItemID ~= nil then
-                StatsUI:NewRow("lastHoverItemID: " .. GetItemName(lastHoverItemID) .. "/" .. tostring(lastHoverItemID))
-            -- end
-            -- if lastUseItemID ~= nil then
-                StatsUI:NewRow("LastUseItemID: " .. GetItemName(lastUseItemID) .. "/" .. tostring(lastUseItemID))
-            -- end
-            -- if lastShootAmmoItemID ~= nil then
-                StatsUI:NewRow("LastShootAmmoItemID: " .. GetItemName(lastShootAmmoItemID) .. "/" .. tostring(lastShootAmmoItemID))
-            -- end
+            StatsUI:NewRow("_HitPointRate: " .. FloatColumn(_HitPointRate))
+            StatsUI:NewRow("_DroppedCountRange: " .. FloatColumn(_DroppedCountRange))
 
-            local drop = GetDropItemManager()
-            if drop ~= nil then
-                StatsUI:NewRow("-- Drop Manager --")
-                local DistRandomItem = drop:get_field("DistRandomItem") -- float
-                StatsUI:NewRow("DistRandomItem: " .. FloatColumn(DistRandomItem))
-
-                local stacks = drop:get_field("_RandomDropStack") -- List<RandomDropStack>
-                StatsUI:NewRow("== _RandomDropStack (" .. tostring(stacks:call("get_Count")) .. ") ==")
-                local stackLen = stacks:call("get_Count")
-                for i = 0, stackLen - 1, 1 do
-                    local stack = stacks:call("get_Item", i)
-                    StatsUI:NewRow("DropType: " .. DropTypeMap[stack:get_field("DropType")])
-                    -- StatsUI:NewRow(ItemIDMap[stack:get_field("ID")] .. ": " .. tostring(stack:get_field("Rate")))
-                end
-
-                local collectedDropItem = drop:call("collectDropItem()") -- DropItemContext[]
-                StatsUI:NewRow("== collectedDropItem (" .. tostring(collectedDropItem:call("get_Count")) .. ") ==")
-                -- local collectedDropItemLen = collectedDropItem:call("get_Count")
-                -- for i = 0, collectedDropItemLen - 1, 1 do
-                --     local dropItemCtx = collectedDropItem:call("get_Item", i)
-                --     StatsUI:NewRow(ItemIDMap[dropItemCtx:call("getItemID")])
-                -- end
-
-
-                local dropItemDict = drop:get_field("_DropItem") -- Dict<int, DropItem>
-                StatsUI:NewRow("== _DropItem (" .. tostring(dropItemDict:call("get_Count")) .. ") ==")
-                local dropItemEntries = dropItemDict:get_field('_entries')
-                for _, k in pairs(dropItemEntries) do
-                    local id = k:get_field('key')
-                    local dropItem = k:get_field('value')
-                    if dropItem ~= nil then
-                        StatsUI:NewRow( tostring(id) .. ": " .. GetItemName(dropItem:call("getItemID")) .. " / " .. tostring(dropItem:call("getCount")))
-                    end
-                end
-
-
-                local LostItem = drop:get_field("_LostItem") -- Dict<int, DropItem>
-                local LostItemCount = drop:get_field("_LostItemCount") -- Dict<int, int>
-
-                local limitCount = drop:get_field("_LimitCount") -- List<List<int>>
-                StatsUI:NewRow("== LimitCount (" .. tostring(limitCount:call("get_Count")) .. ") ==")
-                local limitCountLen = limitCount:call("get_Count")
-                for i = 0, limitCountLen - 1, 1 do
-                    local limits = limitCount:call("get_Item", i)
-
-                    local limitsStr = ""
-                    local limitsLen = limits:call("get_Count")
-                    for j = 0, limitsLen - 1, 1 do
-                        local limit = limits:call("get_Item", j)
-                        limitsStr = limitsStr .. tostring(limit) .. ","
-                    end
-                    StatsUI:NewRow("_LimitCount: " .. (limitsStr))
-                end
-
-
-                local _LoadCount = drop:get_field("_LoadCount") -- int
-                StatsUI:NewRow("_LoadCount: " .. FloatColumn(_LoadCount))
-
-                StatsUI:NewRow("")
-                local randomTable = drop:get_field("_DropTable") -- RandomDrop
-                StatsUI:NewRow("== Drop Table ==")
-                local _PointRate = randomTable:get_field("_PointRate") -- PointRate[]
-                local _CustomTypeData = randomTable:get_field("_CustomTypeData") -- CustomTypeData[]
-                local _HitPointRate = randomTable:get_field("_HitPointRate") -- int
-                local _DroppedCountRange = randomTable:get_field("_DroppedCountRange") -- float
-
-                StatsUI:NewRow("_HitPointRate: " .. FloatColumn(_HitPointRate))
-                StatsUI:NewRow("_DroppedCountRange: " .. FloatColumn(_DroppedCountRange))
-
-                StatsUI:NewRow("== _PointRate (" .. tostring(_PointRate:call("get_Count")) .. ") ==")
-                local pointRateLen = _PointRate:call("get_Count")
-                for i = 0, pointRateLen - 1, 1 do
-                    local PointRate = _PointRate:call("get_Item", i)
-                    StatsUI:NewRow(GetItemName(PointRate:get_field("ID")) .. ": " .. tostring(PointRate:get_field("Rate")))
-                end
-
-                local customTypeDataLen = _CustomTypeData:call("get_Count")
-                for i = 0, customTypeDataLen - 1, 1 do
-                    local customTypeData = _CustomTypeData:call("get_Item", i)
-                    local idsStr = ""
-                    local IDs = customTypeData:get_field("IDs")
-                    local idsLen = IDs:call("get_Count")
-                    for j = 0, idsLen - 1, 1 do
-                        local id = IDs:call("get_Item", j)
-                        idsStr = idsStr .. tostring(GetItemName(id)) .. ", "
-                    end
-
-                    StatsUI:NewRow(tostring(i) .. ": " .. tostring(idsStr))
-                end
-
+            StatsUI:NewRow("== _PointRate (" .. tostring(_PointRate:call("get_Count")) .. ") ==")
+            local pointRateLen = _PointRate:call("get_Count")
+            for i = 0, pointRateLen - 1, 1 do
+                local PointRate = _PointRate:call("get_Item", i)
+                StatsUI:NewRow(GetItemName(PointRate:get_field("ID")) .. ": " .. tostring(PointRate:get_field("Rate")))
             end
+
+            local customTypeDataLen = _CustomTypeData:call("get_Count")
+            for i = 0, customTypeDataLen - 1, 1 do
+                local customTypeData = _CustomTypeData:call("get_Item", i)
+                local idsStr = ""
+                local IDs = customTypeData:get_field("IDs")
+                local idsLen = IDs:call("get_Count")
+                for j = 0, idsLen - 1, 1 do
+                    local id = IDs:call("get_Item", j)
+                    idsStr = idsStr .. tostring(GetItemName(id)) .. ", "
+                end
+
+                StatsUI:NewRow(tostring(i) .. ": " .. tostring(idsStr))
+            end
+
         end
+    end
+    local EnemyUI = UI:new(nil, Config.EnemyUI.PosX, Config.EnemyUI.PosY, Config.EnemyUI.RowHeight, Config.EnemyUI.Width)
+    --local EnemyUI = UI:new(nil, Config.EnemyUI.PosX, Config.EnemyUI.PosY, Config.EnemyUI.RowHeight, Config.EnemyUI.Width, initFont())
 
-        local EnemyUI = UI:new(nil, Config.EnemyUI.PosX, Config.EnemyUI.PosY, Config.EnemyUI.RowHeight, Config.EnemyUI.Width, initFont())
+    -- -- local list = enemy:call("get_LinkEnemyList") -- List<chainsaw.EnemeyHeadUpdater>
+    -- local combatEnemyDB = enemy:call("get_CombatEnemyDB") -- Dict<chainsaw.CharacterKindID, Hashset<UInt32>> -- guid? pointer?
+    -- local combatEnemy = enemy:get_field("_CombatEnemyCollection") -- Hashset<UInt32> -- GUID? pointer?
 
-        -- -- local list = enemy:call("get_LinkEnemyList") -- List<chainsaw.EnemeyHeadUpdater>
-        -- local combatEnemyDB = enemy:call("get_CombatEnemyDB") -- Dict<chainsaw.CharacterKindID, Hashset<UInt32>> -- guid? pointer?
-        -- local combatEnemy = enemy:get_field("_CombatEnemyCollection") -- Hashset<UInt32> -- GUID? pointer?
+    if Config.EnemyUI.Enabled then
+        EnemyUI:DrawBackground(Config.EnemyUI.RowsCount or 40)
+        EnemyUI:NewRow("-- Enemy UI --", "Enemy UI Title")
+    end
 
-        if Config.EnemyUI.Enabled then
-            EnemyUI:DrawBackground(Config.EnemyUI.RowsCount or 40)
-            EnemyUI:NewRow("-- Enemy UI --", "Enemy UI Title")
-        end
-
-        if Config.TesterMode then
-            DisplayItem(EnemyUI, lastAddItem)
-        end
-        -- if Config.SearchDelLago then
-            -- local sceneMgr = GetSceneManager()
-            -- if sceneMgr ~= nil then
-            --     local scene = sdk.call_native_func(sceneMgr, TypeDefSceneManager, "get_CurrentScene")
-            --     if scene ~= nil then
-            --         -- StatsUI:NewRow("SceneName: " .. tostring(scene:call("get_Name")))
-            --         -- 湖主：1f1z0 不在 enemy list 里
-            --         local fishBody = scene:call("findGameObject(System.String)", "ch1f1z0_body")
-            --         if fishBody ~= nil then
-            --             -- local updater = fishBody:call("getComponent(System.Type)", sdk.typeof("chainsaw.Ch1f1z0BodyUpdater"))
-            --             -- if updater ~= nil then
-            --             --     local context = updater:call("get_Context")
-            --             --     if context ~= nil then
-            --             --         DisplayEnemyContext(EnemyUI, "Del Lago", context, masterPlayer)
-            --             --         -- local hp = context:call("get_HitPoint")
-            --             --         -- DrawHP(EnemyUI, "Del Lago HP: ", hp, Config.EnemyUI.DrawEnemyHPBar, Config.EnemyUI.Width, 0)
-            --             --     else
-            --             --         -- EnemyUI:NewRow("ctx is nil")
-            --             --     end
-            --             -- else
-            --             --     -- EnemyUI:NewRow("updater is nil ")
-            --             -- end
-            --             local comps = fishBody:call("get_Components")
-            --             StatsUI:NewRow("Fish: " .. tostring(comps:call("get_Count")))
-            --             local len = comps:call("get_Count")
-            --             for i = 0, len - 1, 1 do
-            --                 local comp = comps:call("get_Item", i)
-            --                 StatsUI:NewRow("Fish: " .. tostring(comp:call("ToString")))
-            --             end
-            --         end
-            --     end
-            -- end
+    if Config.TesterMode then
+        DisplayItem(EnemyUI, lastAddItem)
+    end
+    -- if Config.SearchDelLago then
+        -- local sceneMgr = GetSceneManager()
+        -- if sceneMgr ~= nil then
+        --     local scene = sdk.call_native_func(sceneMgr, TypeDefSceneManager, "get_CurrentScene")
+        --     if scene ~= nil then
+        --         -- StatsUI:NewRow("SceneName: " .. tostring(scene:call("get_Name")))
+        --         -- 湖主：1f1z0 不在 enemy list 里
+        --         local fishBody = scene:call("findGameObject(System.String)", "ch1f1z0_body")
+        --         if fishBody ~= nil then
+        --             -- local updater = fishBody:call("getComponent(System.Type)", sdk.typeof("chainsaw.Ch1f1z0BodyUpdater"))
+        --             -- if updater ~= nil then
+        --             --     local context = updater:call("get_Context")
+        --             --     if context ~= nil then
+        --             --         DisplayEnemyContext(EnemyUI, "Del Lago", context, masterPlayer)
+        --             --         -- local hp = context:call("get_HitPoint")
+        --             --         -- DrawHP(EnemyUI, "Del Lago HP: ", hp, Config.EnemyUI.DrawEnemyHPBar, Config.EnemyUI.Width, 0)
+        --             --     else
+        --             --         -- EnemyUI:NewRow("ctx is nil")
+        --             --     end
+        --             -- else
+        --             --     -- EnemyUI:NewRow("updater is nil ")
+        --             -- end
+        --             local comps = fishBody:call("get_Components")
+        --             StatsUI:NewRow("Fish: " .. tostring(comps:call("get_Count")))
+        --             local len = comps:call("get_Count")
+        --             for i = 0, len - 1, 1 do
+        --                 local comp = comps:call("get_Item", i)
+        --                 StatsUI:NewRow("Fish: " .. tostring(comp:call("ToString")))
+        --             end
+        --         end
+        --     end
         -- end
-        -- if Config.SearchDelLago then
-            -- local sceneMgr = GetSceneManager()
-            -- if sceneMgr ~= nil then
-            --     local scene = sdk.call_native_func(sceneMgr, TypeDefSceneManager, "get_CurrentScene")
-            --     if scene ~= nil then
-            --         local playerBody = scene:call("findGameObject(System.String)", "ch0a0z0_body")
-            --         if playerBody ~= nil then
-            --             -- local updater = fishBody:call("getComponent(System.Type)", sdk.typeof("chainsaw.Ch1f1z0BodyUpdater"))
-            --             -- if updater ~= nil then
-            --             --     local context = updater:call("get_Context")
-            --             --     if context ~= nil then
-            --             --         DisplayEnemyContext(EnemyUI, "Del Lago", context, masterPlayer)
-            --             --         -- local hp = context:call("get_HitPoint")
-            --             --         -- DrawHP(EnemyUI, "Del Lago HP: ", hp, Config.EnemyUI.DrawEnemyHPBar, Config.EnemyUI.Width, 0)
-            --             --     else
-            --             --         -- EnemyUI:NewRow("ctx is nil")
-            --             --     end
-            --             -- else
-            --             --     -- EnemyUI:NewRow("updater is nil ")
-            --             -- end
-            --             local comps = playerBody:call("get_Components")
-            --             StatsUI:NewRow("Player: " .. tostring(comps:call("get_Count")))
-            --             local len = comps:call("get_Count")
-            --             for i = 0, len - 1, 1 do
-            --                 local comp = comps:call("get_Item", i)
-            --                 StatsUI:NewRow("Player: " .. tostring(comp:call("ToString")))
-            --             end
-            --         end
-            --     end
-            -- end
+    -- end
+    -- if Config.SearchDelLago then
+        -- local sceneMgr = GetSceneManager()
+        -- if sceneMgr ~= nil then
+        --     local scene = sdk.call_native_func(sceneMgr, TypeDefSceneManager, "get_CurrentScene")
+        --     if scene ~= nil then
+        --         local playerBody = scene:call("findGameObject(System.String)", "ch0a0z0_body")
+        --         if playerBody ~= nil then
+        --             -- local updater = fishBody:call("getComponent(System.Type)", sdk.typeof("chainsaw.Ch1f1z0BodyUpdater"))
+        --             -- if updater ~= nil then
+        --             --     local context = updater:call("get_Context")
+        --             --     if context ~= nil then
+        --             --         DisplayEnemyContext(EnemyUI, "Del Lago", context, masterPlayer)
+        --             --         -- local hp = context:call("get_HitPoint")
+        --             --         -- DrawHP(EnemyUI, "Del Lago HP: ", hp, Config.EnemyUI.DrawEnemyHPBar, Config.EnemyUI.Width, 0)
+        --             --     else
+        --             --         -- EnemyUI:NewRow("ctx is nil")
+        --             --     end
+        --             -- else
+        --             --     -- EnemyUI:NewRow("updater is nil ")
+        --             -- end
+        --             local comps = playerBody:call("get_Components")
+        --             StatsUI:NewRow("Player: " .. tostring(comps:call("get_Count")))
+        --             local len = comps:call("get_Count")
+        --             for i = 0, len - 1, 1 do
+        --                 local comp = comps:call("get_Item", i)
+        --                 StatsUI:NewRow("Player: " .. tostring(comp:call("ToString")))
+        --             end
+        --         end
+        --     end
         -- end
+    -- end
 
-        local enemy = GetEnemyManager()
-        if enemy ~= nil then
-            local enemies
-            if Config.EnemyUI.FilterNoInSightEnemy then
-                enemies = enemy:call("get_CameraInsideEnemyContextRefs") -- chainsaw.EnemyBaseContext[]
-            else
-                enemies = GetEnemyList()
-            end
-
-            if enemies ~= nil then
-                local enemyLen = enemies:call("get_Count")
-
-                if Config.EnemyUI.Enabled and Config.DebugMode then
-                    EnemyUI:NewRow("EnemyCount: " .. tostring(enemyLen))
-                end
-
-                for i = 0, enemyLen - 1, 1 do
-                    local enemyCtx = enemies:call("get_Item", i)
-                    if enemyCtx ~= nil then
-                        DisplayEnemyContext(EnemyUI, "Enemy: " .. tostring(i), enemyCtx, masterPlayer)
-                    end
-                end
-            end
-            -- chainsaw.EnemyBaseContext: GameRankAdd
-            -- chainsaw.CharacterContext: KindID, SpawnerID (type is ContextID?), IsRespawn, BreakPartsHitPointList, _HitPointVital
-            -- chainsaw.character.chxxxxx.WeakPointBackup
-            -- chainsaw.chxxxxxWeakPoint.Info
-            -- chainsaw.chxxxxxWeakPoint.DamageSetting
+    local enemy = GetEnemyManager()
+    if enemy ~= nil then
+        local enemies
+        if Config.EnemyUI.FilterNoInSightEnemy then
+            enemies = enemy:call("get_CameraInsideEnemyContextRefs") -- chainsaw.EnemyBaseContext[]
+        else
+            enemies = GetEnemyList()
         end
-	end
-)
+
+        if enemies ~= nil then
+            local enemyLen = enemies:call("get_Count")
+
+            if Config.EnemyUI.Enabled and Config.DebugMode then
+                EnemyUI:NewRow("EnemyCount: " .. tostring(enemyLen))
+            end
+
+            for i = 0, enemyLen - 1, 1 do
+                local enemyCtx = enemies:call("get_Item", i)
+                if enemyCtx ~= nil then
+                    DisplayEnemyContext(EnemyUI, "Enemy: " .. tostring(i), enemyCtx, masterPlayer)
+                end
+            end
+        end
+        -- chainsaw.EnemyBaseContext: GameRankAdd
+        -- chainsaw.CharacterContext: KindID, SpawnerID (type is ContextID?), IsRespawn, BreakPartsHitPointList, _HitPointVital
+        -- chainsaw.character.chxxxxx.WeakPointBackup
+        -- chainsaw.chxxxxxWeakPoint.Info
+        -- chainsaw.chxxxxxWeakPoint.DamageSetting
+    end
+end
+re.on_frame(renderer)
 
 local toAddKeyItemID = ""
 local lastAddItemValid = nil
@@ -1752,6 +1780,23 @@ re.on_draw_ui(function()
 
         _, Config.FontSize = imgui.drag_int("Font Size", Config.FontSize, 1, 10, 30)
         if imgui.tree_node("Cheat Utils") then
+            changed, Config.CheatConfig.AlsoForTeammate = imgui.checkbox("Full HP and Invincible also for teammate", Config.CheatConfig.AlsoForTeammate)
+            if changed and Config.CheatConfig.AlsoForTeammate == false then
+                local character = GetCharacterManager()
+                if character ~= nil then
+                    local players = character:call("get_PlayerAndPartnerContextList") -- List<chainsaw.CharacterContext>
+                    if players ~= nil then
+                        local playerLen = players:call("get_Count")
+                        for i = 0, playerLen - 1, 1 do
+                            local playerCtx = players:call("get_Item", i)
+
+                            local hp = playerCtx:call("get_HitPoint")
+                            hp:call("set_Invincible", false)
+                        end
+                    end
+                end
+            end
+
             changed, Config.CheatConfig.LockHitPoint = imgui.checkbox("Full HitPoint (recovery 99999 hp every frame)", Config.CheatConfig.LockHitPoint)
             configChanged = configChanged or changed
             changed, Config.CheatConfig.UnlimitItemAndDurability = imgui.checkbox("Infinite Item and Durability (No Consumption)", Config.CheatConfig.UnlimitItemAndDurability)
@@ -1925,40 +1970,81 @@ re.on_draw_ui(function()
 
 
             imgui.push_font(fontCN)
-            local allSlotIDs = saveMgr:call("getAllSaveSlotNo()")
-            local slotsLen = allSlotIDs:call("get_Count")
 
-            local saveDetailList = saveMgr:call("getSaveFileDetailList", 0, 21)
-            local savesLen = saveDetailList:call("get_Count")
-            -- imgui.text("== SaveSlots (" .. tostring(slotsLen) .. ") ==")
-            -- for i = 0, slotsLen - 1, 1 do
-            --     local slotID = allSlotIDs:call("get_Item", i)
-            --     imgui.text("Slot " .. tostring(i) .. ": " .. tostring(slotID))
-            -- end
-            imgui.text("== SaveSlots (" .. tostring(savesLen) .. ") ==")
-            for i = 0, savesLen - 1, 1 do
-                imgui.text("----- Slot " .. tostring(i) .. " -----")
+            if imgui.tree_node("Leon (Base Game)") then
+                -- local allSlotIDs = saveMgr:call("getAllSaveSlotNo()")
+                -- local slotsLen = allSlotIDs:call("get_Count")
+                -- imgui.text("== SaveSlots (" .. tostring(slotsLen) .. ") ==")
+                -- for i = 0, slotsLen - 1, 1 do
+                --     local slotID = allSlotIDs:call("get_Item", i)
+                --     imgui.text("Slot " .. tostring(i) .. ": " .. tostring(slotID))
+                -- end
 
-                local save = saveDetailList:call("get_Item", i):call("get_SaveFileDetail()")
-                if save ~= nil then
-                    imgui.text("DataCrashed?: " .. tostring(save:call("get_DataCrashed()")))
-                    imgui.text(tostring(save:call("get_Slot")) .. ": " .. tostring(save:call("get_SubTitle()")) .. " | " .. tostring(save:call("get_Detail()")))
+                local saveDetailList = saveMgr:call("getSaveFileDetailList", 0, 21)
+                local savesLen = saveDetailList:call("get_Count")
+                imgui.text("== SaveSlots (" .. tostring(savesLen) .. ") ==")
+                for i = 0, savesLen - 1, 1 do
+                    imgui.text("----- Slot " .. tostring(i) .. " -----")
 
-                    local timestampStr = tostring(save:call("get_LastUpdateTimeStamp"))
-                    imgui.text("Last modified timestamp: " .. timestampStr)
-                else
-                    imgui.text("No save data")
-                end
-                -- local timestamp = tonumber(timestampStr:sub(1, #timestampStr - 9))
-                -- imgui.text("Last modified date: " .. os.date("!%Y-%m-%d %H:%M:%S", 1679847024))
-                -- imgui.text("Clicks " .. tostring(clicks))
-                if imgui.button("Save at slot " .. tostring(i)) then
-                    clicks = clicks + 1
-                    if lastSaveArg ~= nil then
-                        saveMgr:call("get_IsBusy()")
-                        saveMgr:call("requestStartSaveGameDataFlow", i , lastSaveArg)
+                    local save = saveDetailList:call("get_Item", i):call("get_SaveFileDetail()")
+                    if save ~= nil then
+                        imgui.text("DataCrashed?: " .. tostring(save:call("get_DataCrashed()")))
+                        imgui.text(tostring(save:call("get_Slot")) .. ": " .. tostring(save:call("get_SubTitle()")) .. " | " .. tostring(save:call("get_Detail()")))
+
+                        local timestampStr = tostring(save:call("get_LastUpdateTimeStamp"))
+                        imgui.text("Last modified timestamp: " .. timestampStr)
+                    else
+                        imgui.text("No save data")
+                    end
+                    -- local timestamp = tonumber(timestampStr:sub(1, #timestampStr - 9))
+                    -- imgui.text("Last modified date: " .. os.date("!%Y-%m-%d %H:%M:%S", 1679847024))
+                    -- imgui.text("Clicks " .. tostring(clicks))
+                    if imgui.button("Save at slot " .. tostring(i)) then
+                        clicks = clicks + 1
+                        if lastSaveArg ~= nil then
+                            saveMgr:call("get_IsBusy()")
+                            saveMgr:call("requestStartSaveGameDataFlow", i , lastSaveArg)
+                        end
                     end
                 end
+
+                imgui.tree_pop()
+            end
+
+            if imgui.tree_node("Ada Wong (Separate ways)") then
+                local baseIndex = 100
+                local savesCount = 11
+
+                local saveDetailList = saveMgr:call("getSaveFileDetailList", baseIndex, savesCount)
+                local savesLen = saveDetailList:call("get_Count")
+                imgui.text("== SaveSlots (" .. tostring(savesLen) .. ") ==")
+
+                for i = 0, savesLen - 1, 1 do
+                    imgui.text("----- Slot " .. tostring(i) .. " -----")
+
+                    local save = saveDetailList:call("get_Item", i):call("get_SaveFileDetail()")
+                    if save ~= nil then
+                        imgui.text("DataCrashed?: " .. tostring(save:call("get_DataCrashed()")))
+                        imgui.text(tostring(save:call("get_Slot")) .. ": " .. tostring(save:call("get_SubTitle()")) .. " | " .. tostring(save:call("get_Detail()")))
+
+                        local timestampStr = tostring(save:call("get_LastUpdateTimeStamp"))
+                        imgui.text("Last modified timestamp: " .. timestampStr)
+                    else
+                        imgui.text("No save data")
+                    end
+                    -- local timestamp = tonumber(timestampStr:sub(1, #timestampStr - 9))
+                    -- imgui.text("Last modified date: " .. os.date("!%Y-%m-%d %H:%M:%S", 1679847024))
+                    -- imgui.text("Clicks " .. tostring(clicks))
+                    if imgui.button("Save at slot " .. tostring(i)) then
+                        clicks = clicks + 1
+                        if lastSaveArg ~= nil then
+                            saveMgr:call("get_IsBusy()")
+                            saveMgr:call("requestStartSaveGameDataFlow", baseIndex+i , lastSaveArg)
+                        end
+                    end
+                end
+
+                imgui.tree_pop()
             end
 
             imgui.pop_font()
